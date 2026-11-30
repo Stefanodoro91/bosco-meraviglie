@@ -5,6 +5,8 @@ Vince chi reagisce più in fretta agli ostacoli.
 
 **Gioca:** https://stefanodoro91.github.io/bosco-meraviglie/
 
+**Versione 1** (grafica realistica, senza stili cartoon): https://stefanodoro91.github.io/bosco-meraviglie/v1/
+
 Funziona su telefono (meglio in verticale) e su PC, con Chrome, Safari o Edge.
 Non serve installare niente né creare un account.
 
@@ -33,6 +35,14 @@ Fino a 6 giocatori per gara. Serve una connessione a internet stabile (Wi-Fi o 4
 | tasto COLPISCI | F | lancia l'arma raccolta |
 
 L'icona sopra l'ostacolo dice cosa fare; l'anello intorno si svuota esattamente quando arrivi sull'ostacolo.
+
+## Rendering (Versione 2)
+
+Dal menu scegli come viene disegnato il gioco:
+
+- **Trip**: cartone animato che cambia stile mentre corri (fumetto, pastello, neon, acido, termico, mosaico). Cambia a ogni specchio attraversato, a ogni zona speciale e a ogni livello.
+- **Cartone**: colori piatti e contorni a inchiostro, sempre uguale.
+- **Versione 1**: la grafica realistica originale.
 
 ## Armi
 

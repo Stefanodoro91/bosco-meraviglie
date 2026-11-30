@@ -122,7 +122,7 @@ body.mob #wpn{width:96px;height:96px;padding:0}
 
 <div id="menu" class="ov"><div class="card">
   <h1>Corsa nel Bosco delle Meraviglie</h1>
-  <p class="sub">Notte bioluminescente · inseguito dallo Stregatto</p>
+  <p class="sub">Versione 2 · cartone animato in trip</p>
   <p>Un tunnel di alberi contorti, funghi che brillano, ragni, serpenti e pipistrelli. Vince chi <b>reagisce più in fretta</b>.</p>
   <div class="keys">
     <kbd>← →</kbd><span>cambia corsia (A / D, o swipe)</span>
@@ -147,8 +147,11 @@ body.mob #wpn{width:96px;height:96px;padding:0}
   </div>
   <div id="diffBox"><div class="lbl">Rivale</div>
   <div class="row" id="diff"><button data-d="0">Facile</button><button data-d="1" class="sel">Normale</button><button data-d="2">Veloce</button></div></div>
+  <div class="lbl">Rendering</div>
+  <div class="row" id="rend"><button data-r="0">Trip</button><button data-r="1">Cartone</button><button data-r="2">Versione 1</button></div>
+  <p class="sub" id="rendDesc"></p>
   <button class="big" id="go" disabled>Sto generando il bosco…</button>
-  <p class="warn">Mangiare i funghi produce colori in movimento e sfocature intense: se sei sensibile alla luce, evitali.</p>
+  <p class="warn">Il rendering Trip e i funghi producono colori in movimento e sfocature intense: se sei sensibile alla luce, scegli Cartone o Versione 1 ed evita i funghi.</p>
 </div></div>
 
 <div id="end" class="ov hide"><div class="card">
@@ -1404,7 +1407,7 @@ function buildPortal(p,rr){
   p.group=g; p.fr=fr; p.surf=surf; p.lpos=P(p.s,LANE[p.lane],1.6); dyn.add(g);
 }
 function takeSprint(av,p){
-  av.sprint=2.4; av.portals++; p.rip.v+=9;
+  av.sprint=2.4; av.portals++; p.rip.v+=9; if(av.isPlayer) styleNext();
   const c=p.lpos;
   for(let q=0;q<70;q++){ const a=Math.random()*6.283; _pc.setHSL(.55+Math.random()*.2,.8,.7).convertSRGBToLinear().multiplyScalar(3.5);
     emit(c.x+Math.cos(a)*.95,c.y+Math.sin(a)*1.4,c.z,Math.cos(a)*(2+Math.random()*4),Math.sin(a)*(2+Math.random()*4)+2,-(4+Math.random()*6),_pc,.45,1.2,9,.97,0,1); }
@@ -2005,7 +2008,7 @@ function wrapCheck(){
 }
 function checkpointCheck(){
   const nc=cpAt(EN.cpIdx); if(player.s<nc) return;
-  EN.cpIdx++; const lv=EN.cpIdx+1, c=lvCfg(lv); EN.time+=c.bonus; EN.lv=lv; EN.lastCP={s:nc,lv,idx:EN.cpIdx};
+  EN.cpIdx++; const lv=EN.cpIdx+1, c=lvCfg(lv); EN.time+=c.bonus; EN.lv=lv; EN.lastCP={s:nc,lv,idx:EN.cpIdx}; styleNext();
   if(UNLOCK[lv]&&runT>=INTRO) setTimeout(()=>{ popup('NOVITÀ',UNLOCK[lv],'#9fd4ff'); toast('Livello '+lv+' · '+UNLOCK[lv]); },1100);
   const obj=EN.cpObjs.find(x=>x.i===EN.cpIdx-1);
   if(obj){ obj.hit.xv=(obj.hit.xv||0)+7; const yw=yawAt(nc);
@@ -2517,8 +2520,30 @@ function updateObstacles(dt=0){
 /* ---------- ambiente animato + psichedelia ---------- */
 const _c=new THREE.Color(), _d=new THREE.Object3D();
 let psyI=0, lightT=0;
+/* rendering cartoon: ogni stile è un vettore [fasce, inchiostro, retino, saturazione, neon, pastello, giro colori, ondeggio, contorni arcobaleno, mosaico, termico] */
+const STYLES=[
+  {n:'Cartone', v:[5,1,0,1.7, 0,0,0,0, 0,0,0]},
+  {n:'Fumetto', v:[4,1.25,.9,1.5, 0,0,0,0, 0,0,0]},
+  {n:'Pastello',v:[7,.75,0,.95, 0,.75,0,.2, 0,0,0]},
+  {n:'Neon',    v:[6,1.1,0,1.4, 1,0,0,0, 1,0,0]},
+  {n:'Acido',   v:[4,1,0,1.7, 0,0,1,.7, 1,0,0]},
+  {n:'Termico', v:[6,.8,0,1.2, 0,0,0,.25, 0,0,1]},
+  {n:'Mosaico', v:[5,.5,0,1.4, 0,0,0,0, 0,1,0]}
+];
+const ZSTY=[3,4,1,5,6];
+let styleMode=0; try{ styleMode=clamp(+(localStorage.getItem('boscoStile')||0)|0,0,2); }catch(e){}
+const STY={cur:STYLES[0].v.slice(),k:styleMode===2?0:1,base:0,idx:0};
+function styleTick(dt){
+  let idx=0;
+  if(styleMode===0&&player&&(state==='race'||state==='count'||state==='end')){ const z=zoneAt(player.s); idx=z?ZSTY[ZONES.indexOf(z)%ZSTY.length]:STY.base; }
+  if(idx!==STY.idx){ STY.idx=idx; if(state==='race'&&styleMode===0) toast('Rendering: '+STYLES[idx].n); }
+  const a=1-Math.exp(-dt*2.6), tv=STYLES[idx].v; for(let i=0;i<11;i++) STY.cur[i]=lerp(STY.cur[i],tv[i],a);
+  STY.k=lerp(STY.k,styleMode===2?0:1,a);
+  const fu=FinalShader.uniforms, c=STY.cur; fu.uSt1.value.set(c[0],c[1],c[2],c[3]); fu.uSt2.value.set(c[4],c[5],c[6],c[7]); fu.uSt3.value.set(c[8],c[9],c[10],STY.k<.01?0:STY.k);
+}
+function styleNext(){ if(styleMode!==0) return; STY.base=(STY.base+1+((Math.random()*2)|0))%STYLES.length; }
 function updateAmbient(dt){
-  psyI=lerp(psyI,(state==='race'||state==='end')&&player?player.psy:0,1-Math.exp(-dt*3));
+  psyI=lerp(psyI,(state==='race'||state==='end')&&player?player.psy:0,1-Math.exp(-dt*3)); styleTick(dt);
   const k=psyI, ps=player?player.s-WB:10, pv=player?player.v:0;
   const boost=state==='race'?clamp(player.boost/12,0,1):0;
   ENV.ps=ps; ENV.far=[58,68,78,92][qual]; chunkVis(-14,ENV.far);
@@ -2703,17 +2728,27 @@ function updateHUD(){
    POST-PROCESSING: bloom HDR + tone mapping ACES + effetti
    ========================================================= */
 const FinalShader={
-  uniforms:{tDiffuse:{value:null},uT:{value:0},uPsy:{value:0},uSpeed:{value:0},uHurt:{value:0},uExp:{value:1.05},uRes:{value:new THREE.Vector2(1,1)},uWT:{value:9},uWS:{value:0},uWC:{value:new THREE.Vector2(.5,.5)},uWCol:{value:0},uStreak:{value:1},tVol:{value:null},uVolK:{value:1},uVT:{value:new THREE.Vector2(1,1)},uFlip:{value:0},tDepth:{value:null},uCN:{value:new THREE.Vector2(.1,220)},uFocus:{value:6},uDof:{value:0}},
+  uniforms:{tDiffuse:{value:null},uT:{value:0},uPsy:{value:0},uSpeed:{value:0},uHurt:{value:0},uExp:{value:1.05},uRes:{value:new THREE.Vector2(1,1)},uWT:{value:9},uWS:{value:0},uWC:{value:new THREE.Vector2(.5,.5)},uWCol:{value:0},uStreak:{value:1},tVol:{value:null},uVolK:{value:1},uVT:{value:new THREE.Vector2(1,1)},uFlip:{value:0},tDepth:{value:null},uCN:{value:new THREE.Vector2(.1,220)},uFocus:{value:6},uDof:{value:0},uSt1:{value:new THREE.Vector4(5,1,0,1.3)},uSt2:{value:new THREE.Vector4(0,0,0,0)},uSt3:{value:new THREE.Vector4(0,0,0,1)}},
   vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  fragmentShader:`uniform sampler2D tDiffuse,tVol,tDepth;uniform vec2 uCN;uniform float uFocus,uDof;uniform float uFlip,uT,uPsy,uSpeed,uHurt,uExp,uWT,uWS,uWCol,uStreak,uVolK;uniform vec2 uRes,uWC,uVT;varying vec2 vUv;
+  fragmentShader:`uniform sampler2D tDiffuse,tVol,tDepth;uniform vec2 uCN;uniform float uFocus,uDof;uniform float uFlip,uT,uPsy,uSpeed,uHurt,uExp,uWT,uWS,uWCol,uStreak,uVolK;uniform vec2 uRes,uWC,uVT;uniform vec4 uSt1,uSt2,uSt3;varying vec2 vUv;
+  float lz(vec2 u){ float dz=texture2D(tDepth,u).x; return uCN.x*uCN.y/(uCN.y-dz*(uCN.y-uCN.x)); }
+  float tl(vec3 c){ float l=dot(c,vec3(.2126,.7152,.0722)); return l/(1.+l); }
   vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
   vec3 hueRot(vec3 c,float a){const vec3 k=vec3(.57735);float ca=cos(a);return c*ca+cross(k,c)*sin(a)+k*dot(k,c)*(1.-ca);}
   void main(){
     vec2 uv=vUv; vec2 d=uv-.5;
     uv+=uPsy*.01*vec2(sin(uv.y*16.+uT*2.1),cos(uv.x*13.+uT*1.7));
-    float asp=uRes.x/uRes.y; vec2 wd=(uv-uWC)*vec2(asp,1.); float wr=length(wd), R=uWT*1.15;
+    float asp=uRes.x/uRes.y;
+    uv+=uSt2.w*uSt3.w*.0045*vec2(sin(uv.y*9.+uT*1.3),cos(uv.x*7.+uT*1.1));
+    if(uSt3.y*uSt3.w>.02){ float n=mix(520.,140.,uSt3.y); vec2 g=vec2(floor(n*asp),n); uv=(floor(uv*g)+.5)/g; } vec2 wd=(uv-uWC)*vec2(asp,1.); float wr=length(wd), R=uWT*1.15;
     float wv=exp(-pow((wr-R)*13.,2.))*uWS*max(0.,1.-uWT*1.5); uv-=normalize(wd+1e-5)/vec2(asp,1.)*wv*.03;
-    vec3 sh4=(texture2D(tDiffuse,uv+vec2(1.,0.)/uRes).rgb+texture2D(tDiffuse,uv-vec2(1.,0.)/uRes).rgb+texture2D(tDiffuse,uv+vec2(0.,1.)/uRes).rgb+texture2D(tDiffuse,uv-vec2(0.,1.)/uRes).rgb)*.25;
+    float ew=max(1.,1.4*uRes.y/720.); vec2 px=vec2(ew)/uRes;
+    vec3 sA=texture2D(tDiffuse,uv+vec2(px.x,0.)).rgb, sB=texture2D(tDiffuse,uv-vec2(px.x,0.)).rgb, sC=texture2D(tDiffuse,uv+vec2(0.,px.y)).rgb, sD=texture2D(tDiffuse,uv-vec2(0.,px.y)).rgb;
+    vec3 sh4=(sA+sB+sC+sD)*.25;
+    float edge=0., z0=10.;
+    if(uSt3.w>0.){ z0=lz(uv); float zl=lz(uv-vec2(px.x,0.)), zr=lz(uv+vec2(px.x,0.)), zu=lz(uv+vec2(0.,px.y)), zd=lz(uv-vec2(0.,px.y));
+      float dd=(abs(zl+zr-2.*z0)+abs(zu+zd-2.*z0))/z0; edge=smoothstep(.02,.07,dd)*(1.-smoothstep(40.,85.,z0));
+      float le=abs(tl(sA)-tl(sB))+abs(tl(sC)-tl(sD)); edge=max(edge,smoothstep(.2,.5,le)*.55); }
     vec3 col=vec3(0.); float tot=0.; float ca=.0004+uPsy*.0016+uHurt*.004;
     for(int i=0;i<6;i++){ float t=float(i)/5.; float s=1.-uSpeed*.008*t; vec2 u=.5+(uv-.5)*s; float w=1.-t*.65; vec2 o=d*ca*(1.+t)*4.;
       col.r+=texture2D(tDiffuse,u+o).r*w; col.g+=texture2D(tDiffuse,u).g*w; col.b+=texture2D(tDiffuse,u-o).b*w; tot+=w; }
@@ -2741,6 +2776,20 @@ const FinalShader={
     col=mix(vec3(lu),col,1.12);
     col=mix(col,mix(vec3(lu),col,.45)*.72+vec3(.2,.17,.24),uPsy*.6);
     col=pow(max(col,0.),vec3(1./2.2)); col=col*col*(3.-2.*col)*.25+col*.75;
+    if(uSt3.w>0.){ vec3 c=hueRot(col,uSt2.z*uT*.7); const vec3 LW=vec3(.2126,.7152,.0722);
+      { float lf=.75*(1.-uSt2.x)*(1.-uSt3.z); c=mix(c,pow(c,vec3(.62))*1.06+vec3(.07,.035,.13)*(1.-dot(c,LW)),lf); }
+      float l=dot(c,LW);
+      vec3 th=(.5+.5*cos(6.283*(l*.9+vec3(.62,.36,.05)+.02*uT)))*(.3+.85*l); c=mix(c,th,uSt3.z); l=dot(c,LW);
+      float N=uSt1.x, x=l*N, q=(floor(x)+smoothstep(.3,.7,fract(x)))/N; c*=(q+.05)/(l+.05);
+      float l2=dot(c,LW); c=mix(vec3(l2),c,uSt1.w);
+      vec2 hp=mat2(.707,-.707,.707,.707)*(vUv*uRes)/(uRes.y/105.); float hd=length(fract(hp)-.5);
+      c=mix(c,c*.42,smoothstep(.0,.07,(1.-l2)*.6-hd)*uSt1.z);
+      c=mix(c,1.-(1.-c)*.6,uSt2.y); c*=1.-uSt2.y*.07*fract(sin(dot(floor(vUv*uRes*.5),vec2(12.9898,78.233)))*43758.5453);
+      vec3 pal=.55+.45*cos(6.283*(z0*.035+uT*.14+vUv.y*.8+vec3(0.,.33,.67)));
+      c=mix(c,c*c*.55+edge*pal*1.6,uSt2.x);
+      vec3 ic=mix(vec3(.03,.02,.07),pal*1.15,uSt3.x);
+      c=mix(c,ic,clamp(edge*uSt1.y,0.,1.)*(1.-uSt2.x));
+      col=mix(col,clamp(c,0.,1.),uSt3.w); }
     float r=length(d*vec2(1.,.85));
     col*=smoothstep(.95,.25,r)*.85+.15;
     col=mix(col,vec3(.9,.05,.12),uHurt*smoothstep(.25,.75,r)*.55);
@@ -3077,7 +3126,7 @@ function resetRace(seed){
   if(mode==='endless') return resetEndless(null);
   WB=0; baseV=BASE; POP=21; scene.fog.density=.027; ENV.dflyNear=0;
   if(player){ scene.remove(player.m.g); scene.remove(rival.m.g); scene.remove(player.aoM); scene.remove(rival.aoM); }
-  clearShots();
+  clearShots(); STY.base=0;
   buildTrack(seed!==undefined?seed:((Math.random()*1e6)|0));
   player=newAv(0,'rabbit',1,10); rival=newAv(1,'cat',2,3);
   rival.m.g.visible=rival.aoM.visible=!MP.active; mpClearRemotes();
@@ -3244,6 +3293,9 @@ if(MOBILE){ $('hint').textContent='scorri ← → per cambiare corsia · tocca o
   document.querySelector('.keys').innerHTML='<kbd>scorri ← →</kbd><span>cambia corsia</span><kbd>tocca / scorri ↑</kbd><span>salta serpenti, siepi e ricci</span><kbd>scorri ↓</kbd><span>abbassati sotto carte, ragnatele, pipistrelli e asce</span><kbd>tasto COLPISCI</kbd><span>lancia l\'arma raccolta contro l\'avversario</span>'; }
 document.addEventListener('visibilitychange',()=>{ last=performance.now(); });
 function selBtn(id,v){ document.querySelectorAll('#'+id+' button').forEach(x=>x.classList.toggle('sel',+Object.values(x.dataset)[0]===v)); }
+const REND_D=['Il disegno cambia mentre corri: fumetto, neon, pastello, acido, termico, mosaico. Ogni specchio e ogni zona ti porta in un altro stile.','Cartone animato fisso: colori piatti e contorni a inchiostro.','La grafica realistica della Versione 1.'];
+function setRend(v){ styleMode=v; selBtn('rend',v); $('rendDesc').textContent=REND_D[v]; try{ localStorage.setItem('boscoStile',String(v)); }catch(e){} }
+document.querySelectorAll('#rend button').forEach(b=>b.onclick=()=>setRend(+b.dataset.r)); setRend(styleMode);
 document.querySelectorAll('#diff button').forEach(b=>b.onclick=()=>{ diffIdx=+b.dataset.d; selBtn('diff',diffIdx); });
 $('go').onclick=()=>startRace(); $('again').onclick=()=>{ if(MP.active){ if(MP.host) mpHostStart(); return; } startRace(); };
 $('endMenu').onclick=()=>{ if(MP.active||MP.named) return mpLeave(); goMenu(); }; $('ovMenu').onclick=goMenu; $('ovNew').onclick=()=>{ EN.lastCP=null; startRace(); }; $('ovCP').onclick=()=>startRace(EN.lastCP);
