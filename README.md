@@ -30,8 +30,15 @@ Fino a 6 giocatori per gara. Serve una connessione a internet stabile (Wi-Fi o 4
 | scorri ← → | ← → oppure A / D | cambia corsia |
 | tocca o scorri ↑ | ↑ oppure Spazio | salta |
 | scorri ↓ | ↓ | abbassati |
+| tasto COLPISCI | F | lancia l'arma raccolta |
 
 L'icona sopra l'ostacolo dice cosa fare; l'anello intorno si svuota esattamente quando arrivi sull'ostacolo.
+
+## Armi
+
+Lungo la pista, dentro gli anelli arancioni, trovi asce, ricci e teiere: passaci sopra per raccoglierle (fino a 3) e lanciale all'avversario per rallentarlo.
+Quando è l'avversario a colpire compare un avviso con il conto alla rovescia: abbassati, salta o cambia corsia in tempo.
+In Fuga infinita, dal livello 2 lo Stregatto ti insegue e attacca sempre più spesso; colpirlo lo allontana e regala 3 secondi.
 
 ## Note tecniche
 
