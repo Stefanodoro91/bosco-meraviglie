@@ -98,6 +98,11 @@ body.mob #wpn{width:96px;height:96px;padding:0}
 #atkF{display:block;height:100%;width:100%;background:#ff5d6e}
 #atk.okk #atkF{background:#4dff9a}
 @media (orientation:portrait){ #atk{top:28%} }
+body.vr .hud, body.vr #mirror, body.vr .ov{display:none!important}
+body.vr{background:#000}
+#vrRot{position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:12px;background:#0a0618;color:#fff;font-size:22px;text-align:center;padding:30px;z-index:30}
+#vrRot b{font-size:64px}
+@media (orientation:portrait){ body.cbm #vrRot{display:flex} }
 @media (orientation:portrait){ #mini{top:96px;width:26vw;height:26vw;left:10px} #hint{bottom:118px} #sprint{bottom:180px} }
 @media (orientation:landscape) and (max-height:480px){ #mini{width:112px;height:112px;top:8px;left:max(10px,env(safe-area-inset-left))} #hint{bottom:8px} #spore{bottom:64px} #top{top:6px;gap:5px} #gap{font-size:15px;padding:3px 12px} #count{top:18%} }
 </style>
@@ -118,6 +123,7 @@ body.mob #wpn{width:96px;height:96px;padding:0}
 <div id="sprint" class="hud">SPRINT</div>
 <div id="atk" class="hud"><div id="atkT"></div><div id="atkS"></div><div class="mb"><i id="atkF"></i></div></div>
 <button id="wpn" class="hud"><span id="wpnI"></span><b id="wpnN"></b><small>COLPISCI</small></button>
+<div id="vrRot"><b>📱↻</b>Gira il telefono in orizzontale<br>e infilalo nel visore<small style="opacity:.7;font-size:15px">due dita sullo schermo per uscire</small></div>
 <div id="hint" class="hud">← → corsia · ↑ / Spazio salta · ↓ abbassati · F colpisci — segui la linea luminosa</div>
 
 <div id="menu" class="ov"><div class="card">
@@ -147,6 +153,9 @@ body.mob #wpn{width:96px;height:96px;padding:0}
   </div>
   <div id="diffBox"><div class="lbl">Rivale</div>
   <div class="row" id="diff"><button data-d="0">Facile</button><button data-d="1" class="sel">Normale</button><button data-d="2">Veloce</button></div></div>
+  <div id="vrBox" style="display:none"><div class="lbl">Visore</div>
+  <div class="row"><button id="vrXR" style="display:none">🥽 Gioca nel visore VR</button><button id="vrCB" style="display:none">📱 Visore per telefono</button></div>
+  <p class="sub" id="vrDesc"></p></div>
   <div class="lbl">Rendering</div>
   <div class="row" id="rend"><button data-r="0">Trip</button><button data-r="1">Cartone</button><button data-r="2">Versione 1</button></div>
   <p class="sub" id="rendDesc"></p>
@@ -187,7 +196,7 @@ let POP = 21, WB = 0, mode = 'race', menuSel = 'race';
 const JV = 10.5, GRAV = 23, BASE = 22;
 let baseV = BASE;
 const DIFF = [{m:.50,sd:.07,err:.05},{m:.38,sd:.06,err:.04},{m:.30,sd:.05,err:.03}];
-const MOBILE = (typeof matchMedia!=='undefined'&&matchMedia('(pointer:coarse)').matches) || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+const MOBILE = (typeof matchMedia!=='undefined'&&matchMedia('(pointer:coarse)').matches) || /Android|iPhone|iPad|iPod|OculusBrowser|Quest|Pico/i.test(navigator.userAgent);
 if(MOBILE) document.body.classList.add('mob');
 let diffIdx = 1, qual = MOBILE?1:3;
 const RIVAL = 'Stregatto';
@@ -2004,7 +2013,7 @@ function wrapCheck(){
   for(const R_ of ENV.rip) R_.m.position.z+=LW;
   for(const d of ENV.dfly){ d.pos.z+=LW; if(d.tgt) d.tgt.z+=LW; }
   for(const m of ENV.grass.chunks) if(m.userData.s0!==null){ m.position.z+=LW; m.userData.s0-=LW; }
-  camera.position.z+=LW; taaReset=true; lightT=0; player.prevG=null; rival.prevG=null;
+  camera.position.z+=LW; VR.pos.z+=LW; taaReset=true; lightT=0; player.prevG=null; rival.prevG=null;
 }
 function checkpointCheck(){
   const nc=cpAt(EN.cpIdx); if(player.s<nc) return;
@@ -3214,6 +3223,7 @@ function render(){
   const w=innerWidth,h=innerHeight;
   if(render.st!==state){ document.body.classList.toggle('inmenu',state==='menu'); render.st=state; }
   renderer.shadowMap.needsUpdate=true; frameN++;
+  if(VR.on){ renderVR(); return; }
   renderRefl();
   if(POST){
     const fu=FinalShader.uniforms; fu.uT.value=T; fu.uPsy.value=psyI; fu.uFlip.value=updateCam.zc?updateCam.zc.hue*.45:0; fu.uHurt.value=hurt;
@@ -3253,10 +3263,185 @@ function render(){
   }
 }
 function loop(ts){
-  requestAnimationFrame(loop);
-  const rdt=Math.min(.05,(ts-last)/1000||.016); last=ts;
+  let d0=(ts-last)/1000; if(!(d0>0)) d0=.016; const rdt=Math.min(.05,d0); last=ts;
   if(slowT>0){ slowT-=rdt; tScale=lerp(tScale,.4,.5); } else tScale=lerp(tScale,1,1-Math.exp(-rdt*8));
-  update(rdt*tScale,rdt); if(state!=='loading'){ moon.shadow.autoUpdate=false; moon.shadow.needsUpdate=qual>2||frameN%2===0; render(); drsTick(rdt); }
+  update(rdt*tScale,rdt); if(VR.on) vrTick(rdt); if(state!=='loading'){ moon.shadow.autoUpdate=false; moon.shadow.needsUpdate=qual>2||frameN%2===0; render(); if(!VR.on) drsTick(rdt); }
+}
+
+/* =========================================================
+   VISORI: WebXR (Meta Quest, Pico…) e schermo diviso per i visori da telefono
+   ========================================================= */
+const VR={on:false,kind:'',rig:new THREE.Group(),xcam:new THREE.PerspectiveCamera(80,1,.1,220),cb:new THREE.PerspectiveCamera(88,1,.1,220),stereo:new THREE.StereoCamera(),
+  pos:new THREE.Vector3(),yaw:0,snap:true,hud:null,hudCtx:null,hudTex:null,hudT:-9,pop:null,q:new THREE.Quaternion(),ori:null,recenter:true,yaw0:0,pitch0:0,
+  g:{lane:0,pitch:0},pads:{},session:null,autoT:0,autoAt:0,st:'',prevQ:null,prevExp:1,fs:false};
+VR.rig.add(VR.xcam); VR.rig.add(VR.cb);
+/* three.js usa i layer 1 e 2 per distinguere gli occhi, ma qui servono a terreno ed erba: ogni occhio deve vedere tutto */
+for(const c of [VR.xcam,VR.cb,VR.stereo.cameraL,VR.stereo.cameraR]) c.layers.mask=camera.layers.mask;
+const _popupRaw=popup; popup=function(t,sub,c){ VR.pop={t:String(t).replace(/<[^>]*>/g,''),s:sub?String(sub).replace(/<[^>]*>/g,''):'',c:c||'#fff',T:REALT}; return _popupRaw(t,sub,c); };
+function vrInit(){
+  scene.add(VR.rig);
+  if(MOBILE&&!/OculusBrowser|Quest|Pico/i.test(navigator.userAgent)){ $('vrCB').style.display=''; $('vrBox').style.display=''; }
+  try{ if(navigator.xr&&navigator.xr.isSessionSupported) navigator.xr.isSessionSupported('immersive-vr').then(ok=>{ if(ok){ $('vrXR').style.display=''; $('vrBox').style.display=''; vrDesc(); } }).catch(()=>{}); }catch(e){}
+  vrDesc();
+}
+function vrDesc(){
+  const xr=$('vrXR').style.display!=='none', cb=$('vrCB').style.display!=='none';
+  $('vrDesc').innerHTML=(xr?'<b>Visore VR</b>: levetta ← → per la corsia, A salta, B abbassati, grilletto lancia l\'arma. ':'')+
+    (cb?'<b>Visore per telefono</b>: inclina la testa a destra o a sinistra per cambiare corsia, alza lo sguardo per saltare, abbassalo per abbassarti; le armi partono da sole. Funziona anche con un controller Bluetooth.':'')+
+    ' Nel visore la grafica è quella 3D di base, senza gli stili cartone.';
+}
+function vrLook(on){
+  const lin2=on||!POST, tm=lin2?THREE.ACESFilmicToneMapping:THREE.NoToneMapping, enc=lin2?THREE.sRGBEncoding:THREE.LinearEncoding;
+  if(on){ VR.prevExp=renderer.toneMappingExposure; renderer.toneMappingExposure=1.3; } else renderer.toneMappingExposure=VR.prevExp;
+  if(renderer.toneMapping===tm&&renderer.outputEncoding===enc) return;
+  renderer.toneMapping=tm; renderer.outputEncoding=enc;
+  scene.traverse(o=>{ const m=o.material; if(!m) return; (Array.isArray(m)?m:[m]).forEach(x=>x.needsUpdate=true); });
+}
+function vrOn(kind){
+  VR.on=true; VR.kind=kind; VR.snap=true; VR.recenter=true; VR.st=''; VR.pads={}; VR.g={lane:0,pitch:0};
+  document.body.classList.add('vr'); document.body.classList.toggle('cbm',kind==='cb');
+  VR.prevQ=qual; if(qual>(MOBILE?0:1)) setQuality(MOBILE?0:1);
+  REFL.k.value=0; vrLook(true); CAMROLL=0;
+  if(kind==='cb'){ renderer.setPixelRatio(Math.min(devicePixelRatio||1,MOBILE?1.25:1.5)); renderer.setSize(innerWidth,innerHeight,false); }
+}
+function vrOff(){
+  if(!VR.on) return; const k=VR.kind; VR.on=false; VR.kind='';
+  document.body.classList.remove('vr','cbm'); removeEventListener('deviceorientation',vrOrient);
+  if(k==='xr'){ renderer.xr.enabled=false; VR.session=null; }
+  if(VR.hud) VR.hud.visible=VR.hudB.visible=false;
+  vrLook(false); if(VR.prevQ!==null&&VR.prevQ!==qual) setQuality(VR.prevQ); VR.prevQ=null;
+  setTimeout(()=>{ resize(); taaReset=true; },60);
+}
+function vrExit(){
+  if(VR.kind==='xr'&&VR.session){ try{ VR.session.end(); }catch(e){ vrOff(); } return; }
+  vrOff(); try{ if(document.fullscreenElement) document.exitFullscreen(); }catch(e){}
+}
+async function vrEnterXR(){
+  if(!navigator.xr){ toast('Questo browser non supporta i visori VR'); return; }
+  try{
+    const ses=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});
+    renderer.xr.enabled=true; renderer.xr.setReferenceSpaceType('local'); renderer.xr.setFramebufferScaleFactor(MOBILE?.75:.9);
+    await renderer.xr.setSession(ses); VR.session=ses; ses.addEventListener('end',vrOff);
+    vrOn('xr');
+  }catch(e){ renderer.xr.enabled=false; toast('Visore non disponibile: '+(e&&e.message||e)); }
+}
+async function vrEnterCB(){
+  try{ if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function'){
+    const r=await DeviceOrientationEvent.requestPermission(); if(r!=='granted'){ toast('Serve il permesso per i sensori di movimento'); return; } } }catch(e){}
+  try{ if(document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen({navigationUI:'hide'}); }catch(e){}
+  try{ if(screen.orientation&&screen.orientation.lock) await screen.orientation.lock('landscape'); }catch(e){}
+  VR.fs=!!document.fullscreenElement; VR.ori=null;
+  addEventListener('deviceorientation',vrOrient);
+  vrOn('cb');
+}
+document.addEventListener('fullscreenchange',()=>{ if(VR.on&&VR.kind==='cb'&&VR.fs&&!document.fullscreenElement) vrOff(); });
+addEventListener('touchstart',e=>{ if(!VR.on||VR.kind!=='cb') return; if(e.touches.length>=2) return vrExit(); if(state!=='race') vrContinue(); },{passive:true});
+function vrOrient(e){ if(e.alpha===null||e.alpha===undefined) return; VR.ori={a:e.alpha,b:e.beta,g:e.gamma}; }
+const _ve=new THREE.Euler(), _vq0=new THREE.Quaternion(), _vq1=new THREE.Quaternion(-Math.sqrt(.5),0,0,Math.sqrt(.5)), _vz=new THREE.Vector3(0,0,1), _vq2=new THREE.Quaternion();
+function vrHead(){
+  const o=VR.ori; if(!o){ VR.q.identity(); return null; }
+  const D=Math.PI/180, ang=(screen.orientation&&typeof screen.orientation.angle==='number'?screen.orientation.angle:(window.orientation||0))*D;
+  _ve.set(o.b*D,o.a*D,-o.g*D,'YXZ'); _vq2.setFromEuler(_ve); _vq2.multiply(_vq1); _vq2.multiply(_vq0.setFromAxisAngle(_vz,-ang));
+  _ve.setFromQuaternion(_vq2,'YXZ');
+  if(VR.recenter){ VR.recenter=false; VR.yaw0=_ve.y; VR.pitch0=clamp(_ve.x,-.35,.25); VR.g={lane:0,pitch:0}; }
+  _vq0.setFromAxisAngle(new THREE.Vector3(0,1,0),-VR.yaw0); VR.q.copy(_vq0).multiply(_vq2);
+  _ve.setFromQuaternion(VR.q,'YXZ'); return {pitch:_ve.x-VR.pitch0,roll:_ve.z};
+}
+function vrAct(a){
+  if(state==='race'){ if(a==='back') return; if(a==='fire') return fireWeapon(); return act(player,a==='ok'?'jump':a); }
+  if(a==='back') return vrExit();
+  if(a==='fire'||a==='jump'||a==='ok') vrContinue();
+}
+function vrContinue(){
+  if(state==='menu'){ if(menuSel==='multi'){ if(MP.host&&MP.named) mpHostStart(); } else startRace(); }
+  else if(state==='end') $('again').onclick();
+  else if(state==='over') startRace(EN.lastCP);
+}
+/* levette e tasti: stessa logica per i controller del visore e per i gamepad Bluetooth */
+function vrPad(id,x,y,b){
+  const P0=VR.pads[id]||(VR.pads[id]={x:0,y:0,b:{}});
+  const ax=Math.abs(x)>.6?Math.sign(x):Math.abs(x)<.3?0:P0.x, ay=Math.abs(y)>.6?Math.sign(y):Math.abs(y)<.3?0:P0.y;
+  if(ax!==P0.x&&ax!==0) vrAct(ax<0?'L':'R');
+  if(ay!==P0.y&&ay!==0) vrAct(ay<0?'jump':'duck');
+  P0.x=ax; P0.y=ay;
+  for(const k in b){ if(b[k]&&!P0.b[k]) vrAct(k); P0.b[k]=b[k]; }
+}
+function vrTick(rdt){
+  CAMROLL=0;
+  if(state!==VR.st){ VR.st=state; VR.autoAt=(VR.kind==='cb'&&(state==='menu'||state==='end'||state==='over'))?REALT+(state==='menu'?8:10):0; if(state==='count'){ VR.snap=true; VR.recenter=true; } }
+  if(VR.autoAt&&REALT>VR.autoAt){ VR.autoAt=0; vrContinue(); }
+  /* controller del visore */
+  if(VR.kind==='xr'&&VR.session){ for(const src of VR.session.inputSources){ const gp=src.gamepad; if(!gp) continue; const B=gp.buttons, A=gp.axes, pr=i=>!!(B[i]&&B[i].pressed);
+    vrPad('xr'+src.handedness,A.length>=4?A[2]:(A[0]||0),A.length>=4?A[3]:(A[1]||0),{fire:pr(0),jump:pr(4)||pr(1),duck:pr(5)&&state==='race',back:pr(5)&&state!=='race'}); } }
+  /* gamepad Bluetooth (anche fuori dal visore) */
+  try{ const gps=navigator.getGamepads?navigator.getGamepads():[]; for(const gp of gps){ if(!gp||!gp.connected||gp.mapping!=='standard'||String(gp.id).match(/oculus|openxr|quest|pico/i)) continue; const B=gp.buttons, pr=i=>!!(B[i]&&B[i].pressed);
+    vrPad('gp'+gp.index,(gp.axes[0]||0)+(pr(15)?1:0)-(pr(14)?1:0),(gp.axes[1]||0)+(pr(13)?1:0)-(pr(12)?1:0),{jump:pr(0),duck:pr(1)&&state==='race',fire:pr(2)||pr(3)||pr(7)||pr(5),ok:pr(9),back:pr(1)&&state!=='race'}); } }catch(e){}
+  /* visore da telefono: la testa guida la corsa */
+  if(VR.kind==='cb'){ const h=vrHead();
+    if(h&&state==='race'){ const G=VR.g;
+      if(G.lane===0&&Math.abs(h.roll)>.3){ G.lane=1; act(player,h.roll>0?'L':'R'); } else if(G.lane&&Math.abs(h.roll)<.12) G.lane=0;
+      if(G.pitch===0&&h.pitch>.36){ G.pitch=1; act(player,'jump'); } else if(G.pitch===0&&h.pitch<-.4){ G.pitch=-1; act(player,'duck'); } else if(G.pitch&&Math.abs(h.pitch)<.18) G.pitch=0;
+      if(player.wp.length&&REALT>VR.autoT&&wpnTarget()){ VR.autoT=REALT+1.4; fireWeapon(); } } }
+  /* il punto di vista segue il coniglio, senza rollio né scosse */
+  const s=player?player.s:0, x=player&&state!=='menu'?player.x*.7:0, tp=P(s-5.8,x,2.75);
+  if(VR.snap){ VR.pos.copy(tp); } else VR.pos.lerp(tp,1-Math.exp(-rdt*10));
+  const a=P(s,0,0), b=P(s+8,0,0), yw=Math.atan2(-(b.x-a.x),-(b.z-a.z));
+  if(VR.snap){ VR.yaw=yw; VR.snap=false; } else { let dy=yw-VR.yaw; dy=Math.atan2(Math.sin(dy),Math.cos(dy)); VR.yaw+=dy*(1-Math.exp(-rdt*4)); }
+  VR.rig.position.copy(VR.pos); VR.rig.rotation.set(0,VR.yaw,0);
+}
+function vrRR(c,x,y,w,h,r){ c.beginPath(); c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r); c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath(); }
+function vrText(c,t,x,y,sz,col,w){ c.font='700 '+sz+'px system-ui,-apple-system,Segoe UI,sans-serif'; c.lineWidth=Math.max(4,sz*.14); c.strokeStyle='rgba(0,0,0,.85)'; c.lineJoin='round';
+  let tt=String(t); while(w&&c.measureText(tt).width>w&&tt.length>4) tt=tt.slice(0,-2); if(tt!==String(t)) tt+='…'; c.strokeText(tt,x,y); c.fillStyle=col||'#fff'; c.fillText(tt,x,y); }
+function vrHUD(){
+  if(!VR.hud){ const cv=document.createElement('canvas'); cv.width=1024; cv.height=620; VR.hudCtx=cv.getContext('2d'); VR.hudTex=new THREE.CanvasTexture(cv); VR.hudTex.encoding=THREE.sRGBEncoding;
+    const m=new THREE.MeshBasicMaterial({map:VR.hudTex,transparent:true,depthTest:false,depthWrite:false,fog:false,toneMapped:false});
+    /* due pannelli dalla stessa tela: avvisi sopra l'orizzonte (non coprono pista e coniglio), dati in basso */
+    const part=(v0,v1)=>{ const g=new THREE.PlaneGeometry(1.5,1.5*(v1-v0)*620/1024), uv=g.attributes.uv; for(let i=0;i<uv.count;i++) uv.setY(i,v0+uv.getY(i)*(v1-v0)); const me=new THREE.Mesh(g,m); me.renderOrder=999; me.frustumCulled=false; VR.rig.add(me); return me; };
+    VR.hud=part(388/620,1); VR.hudB=part(0,388/620); }
+  const inRace=state==='race'||state==='count';
+  VR.hud.visible=VR.hudB.visible=true; VR.hud.position.set(0,.55,-2.3); VR.hud.rotation.set(.1,0,0); VR.hud.scale.setScalar(1.4);
+  if(inRace){ VR.hudB.position.set(0,-1.3,-1.15); VR.hudB.rotation.set(-.85,0,0); } else { VR.hudB.position.set(0,-.2,-1.7); VR.hudB.rotation.set(0,0,0); }
+  if(REALT-VR.hudT<.1) return; VR.hudT=REALT;
+  const c=VR.hudCtx, W=1024, xr=VR.kind==='xr'; c.clearRect(0,0,W,620); c.textAlign='center'; c.textBaseline='middle';
+  const atk=$('atk').classList.contains('on'), cnt=$('count').textContent, pop=VR.pop&&REALT-VR.pop.T<1.1?VR.pop:null;
+  if(state==='race'&&atk){ const ok=$('atk').classList.contains('okk');
+    vrText(c,$('atkT').textContent,W/2,70,84,ok?'#4dff9a':'#ff5d6e'); vrText(c,$('atkS').textContent,W/2,140,34,'#fff',900);
+    const f=parseFloat($('atkF').style.width)||0; c.fillStyle='rgba(255,255,255,.25)'; vrRR(c,212,175,600,16,8); c.fill(); c.fillStyle=ok?'#4dff9a':'#ff5d6e'; vrRR(c,212,175,600*f/100,16,8); c.fill(); }
+  else if(cnt) vrText(c,cnt,W/2,120,190,'#ffd166');
+  else if(pop){ vrText(c,pop.t,W/2,80,86,pop.c,980); if(pop.s) vrText(c,pop.s,W/2,155,38,'#fff',960); }
+  const auto=VR.autoAt?Math.max(0,Math.ceil(VR.autoAt-REALT)):0;
+  c.fillStyle='rgba(12,6,28,.62)'; vrRR(c,40,232,W-80,372,34); c.fill(); c.strokeStyle='rgba(233,168,255,.5)'; c.lineWidth=3; c.stroke();
+  if(state==='race'||state==='count'){
+    vrText(c,$('gap').textContent,W/2,290,46,'#fff',900); vrText(c,$('info').textContent,W/2,345,30,'#d9c8ff',900);
+    const sp=($('speed').firstChild&&$('speed').firstChild.textContent)||'0';
+    c.textAlign='left'; vrText(c,sp+' km/h',80,425,52,'#9dffe6');
+    c.textAlign='right'; vrText(c,player&&player.wp.length?player.wp.map(w=>WPN[w].e).join(' '):'nessuna arma',W-80,425,50,'#ffb347');
+    c.textAlign='left'; if(player&&player.psy>.02) vrText(c,'spore '+Math.round(player.psy*100)+'%',80,490,30,'#e9a8ff');
+    c.textAlign='center';
+    vrText(c,xr?'levetta ← → corsia · A / levetta su: salta · B / giù: abbassati · grilletto: lancia':'inclina la testa ← → · guarda su: salta · giù: abbassati · le armi partono da sole',W/2,560,24,'rgba(255,255,255,.75)',960);
+  } else if(state==='menu'){
+    vrText(c,'Corsa nel Bosco delle Meraviglie',W/2,300,46,'#ffd166',940);
+    const multi=menuSel==='multi', host=MP.host&&MP.named;
+    vrText(c,multi?(host?(xr?'Premi il grilletto per avviare la gara':'La gara parte tra '+auto+' s · tocca per partire'):'In attesa che la gara parta…'):(xr?'Premi il grilletto per partire':'Si parte tra '+auto+' s · tocca per partire subito'),W/2,390,38,'#fff',940);
+    vrText(c,xr?'B: esci dal visore':'due dita sullo schermo: esci',W/2,470,28,'rgba(255,255,255,.7)');
+  } else if(state==='end'||state==='over'){
+    const t1=state==='end'?$('winner').textContent:$('ovT').textContent, t2=state==='end'?$('verdict').textContent:$('ovS').textContent;
+    vrText(c,t1,W/2,300,52,'#ffd166',940); vrText(c,t2,W/2,370,30,'#fff',940);
+    const canAgain=!(state==='end'&&MP.active&&!MP.host);
+    vrText(c,xr?(canAgain?'Grilletto: rigioca · B: esci dal visore':'Aspetta la prossima gara · B: esci'):(canAgain?'Rigioca tra '+auto+' s · tocca: subito · due dita: esci':'Aspetta la prossima gara · due dita: esci'),W/2,470,32,'#9dffe6',940);
+  }
+  VR.hudTex.needsUpdate=true;
+}
+function renderVR(){
+  vrHUD();
+  if(VR.kind==='xr'){ if(renderer.xr.isPresenting){ const ac=renderer.xr.getCamera(VR.xcam); ac.layers.mask=camera.layers.mask; for(const c of ac.cameras) c.layers.mask=camera.layers.mask; } renderer.render(scene,VR.xcam); return; }
+  const w=innerWidth,h=innerHeight;
+  VR.cb.quaternion.copy(VR.q); VR.cb.aspect=(w/2)/h; VR.cb.updateProjectionMatrix(); VR.rig.updateMatrixWorld(true);
+  VR.stereo.eyeSep=.064; VR.stereo.update(VR.cb);
+  renderer.setScissorTest(true);
+  renderer.setScissor(0,0,w/2,h); renderer.setViewport(0,0,w/2,h); renderer.render(scene,VR.stereo.cameraL);
+  renderer.setScissor(w/2,0,w/2,h); renderer.setViewport(w/2,0,w/2,h); renderer.render(scene,VR.stereo.cameraR);
+  renderer.setScissorTest(false); renderer.setViewport(0,0,w,h);
 }
 
 /* =========================================================
@@ -3300,6 +3485,7 @@ document.querySelectorAll('#diff button').forEach(b=>b.onclick=()=>{ diffIdx=+b.
 $('go').onclick=()=>startRace(); $('again').onclick=()=>{ if(MP.active){ if(MP.host) mpHostStart(); return; } startRace(); };
 $('endMenu').onclick=()=>{ if(MP.active||MP.named) return mpLeave(); goMenu(); }; $('ovMenu').onclick=goMenu; $('ovNew').onclick=()=>{ EN.lastCP=null; startRace(); }; $('ovCP').onclick=()=>startRace(EN.lastCP);
 document.querySelectorAll('#mode button').forEach(b=>b.onclick=()=>{ const m=+b.dataset.m; menuSel=['race','endless','multi'][m]; mode=m===1?'endless':'race'; selBtn('mode',m); updateModeUI(); if(state==='menu'){ resetRace(); taaReset=true; } });
+$('vrXR').onclick=()=>vrEnterXR(); $('vrCB').onclick=()=>vrEnterCB();
 $('mpCreate').onclick=()=>mpCreate(); $('mpStart').onclick=()=>mpHostStart(); $('mpLeave').onclick=()=>mpLeave();
 $('mpNick').oninput=e=>{ MP.nick=(e.target.value||'').slice(0,18)||'Coniglio'; try{ localStorage.setItem('boscoNick',MP.nick); }catch(_){ } mpLobbyPresence(); mpRoomPresence(); };
 
@@ -3312,9 +3498,9 @@ async function init(){
   setupPost(); drsReset(); setQuality(qual);
   state='menu'; resetRace(); taaReset=true; updateModeUI(); setLamps(0,false);
   $('go').disabled=false; $('go').textContent='VIA!';
-  setTimeout(mpInit,50);
+  setTimeout(mpInit,50); vrInit();
 }
-requestAnimationFrame(loop);
+renderer.setAnimationLoop(loop);
 setTimeout(()=>{ init().catch(e=>{ console.error(e); $('go').textContent='Errore: '+e.message; }); },60);
 </script>
 </body>

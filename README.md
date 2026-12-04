@@ -36,6 +36,15 @@ Fino a 6 giocatori per gara. Serve una connessione a internet stabile (Wi-Fi o 4
 
 L'icona sopra l'ostacolo dice cosa fare; l'anello intorno si svuota esattamente quando arrivi sull'ostacolo.
 
+## Visori
+
+Nel menu, sotto **Visore**, compaiono i pulsanti adatti al dispositivo. Nel visore la grafica è quella 3D di base, senza gli stili cartone.
+
+- **Visori VR (Meta Quest, Pico)**: apri il link nel browser del visore e tocca **Gioca nel visore VR**.
+  Levetta ← → per cambiare corsia, **A** (o levetta su) per saltare, **B** (o levetta giù) per abbassarti, **grilletto** per lanciare l'arma. Fuori dalla corsa: grilletto per partire o rigiocare, B per uscire.
+- **Visori per telefono (tipo Cardboard)**: apri il link sul telefono, tocca **Visore per telefono**, gira il telefono in orizzontale e infilalo nel visore.
+  Inclina la testa a destra o a sinistra per cambiare corsia, alza lo sguardo per saltare, abbassalo per abbassarti; le armi partono da sole. La corsa parte da sola dopo pochi secondi; due dita sullo schermo per uscire. Si può usare anche un controller Bluetooth.
+
 ## Rendering (Versione 2)
 
 Dal menu scegli come viene disegnato il gioco:
